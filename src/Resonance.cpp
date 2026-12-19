@@ -26,6 +26,7 @@
  */
 #include "stdio.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -49,6 +50,31 @@
 
 using std::cout;
 using std::endl;
+
+namespace {
+
+bool isHalfInteger(double x) {
+  const double twoX = 2.0 * x;
+  return std::isfinite(twoX) && std::abs(twoX - std::round(twoX)) < 1e-6;
+}
+
+bool isEntranceCouplingValid(double j0, double j1, double jr, int l1) {
+  if (j0 < 0.0 || j1 < 0.0 || jr < 0.0 || l1 < 0)
+    return false;
+  if (!isHalfInteger(j0) || !isHalfInteger(j1) || !isHalfInteger(jr))
+    return false;
+  const long long twoSum =
+      std::llround(2.0 * j0) + std::llround(2.0 * j1) + std::llround(2.0 * jr);
+  if ((twoSum % 2) != 0)
+    return false;
+  const double sMin = std::abs(j0 - j1);
+  const double sMax = j0 + j1;
+  const double jLMin = std::abs(jr - static_cast<double>(l1));
+  const double jLMax = jr + static_cast<double>(l1);
+  return std::max(sMin, jLMin) <= std::min(sMax, jLMax) + 1e-6;
+}
+
+} // namespace
 
 // Ugly-ass hack
 Resonance *ResonancePtr;
@@ -211,6 +237,18 @@ void Resonance::makeSamples(std::vector<std::vector<double>> Ref_sample,
      */
 
   } else {
+
+    if (!isZero(G[0]) && !isEntranceCouplingValid(J0, J1, Jr, L[0])) {
+      std::ostringstream msg;
+      msg << "WARNING: Invalid entrance-channel angular-momentum coupling for "
+             "resonance "
+          << index << " (E_cm = " << E_cm * 1000.0 << " keV): J = " << Jr
+          << ", L1 = " << L[0] << " cannot couple with J0 = " << J0
+          << ", J1 = " << J1 << " (channel spin s in [" << std::abs(J0 - J1)
+          << ", " << (J0 + J1) << "]).\n";
+      std::cout << msg.str() << std::flush;
+      logfile << msg.str() << std::flush;
+    }
 
     //------------------------------
     // Now the partial widths and
